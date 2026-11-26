@@ -281,6 +281,22 @@
   .mp-src { flex: none; color: #6c7783; font-size: .8rem; }
   .mp-src .fa-soundcloud { color: #ff7a1a; }
   .mp-foot { padding: 7px 14px 9px; font-size: .68rem; color: #77828e; border-top: 1px solid rgba(255,255,255,.08); }
+  /* Ô chỉnh âm lượng: nút tắt tiếng + thanh kéo + số % (nổi trên thẻ như danh sách nhạc) */
+  .mvolpop {
+    position: fixed; z-index: 41; display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px;
+    border-radius: 12px; background: rgba(22,28,36,.94); border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 14px 34px -14px rgba(0,0,0,.9), 0 0 22px -14px var(--storm, #4fc8ff);
+    animation: mpin .15s ease-out;
+  }
+  .mvolpop[hidden] { display: none; }
+  #mvolr {
+    -webkit-appearance: none; appearance: none; width: 130px; height: 4px; border-radius: 4px; cursor: pointer;
+    background: linear-gradient(90deg, var(--storm, #4fc8ff) var(--p, 55%), rgba(255,255,255,.18) var(--p, 55%));
+  }
+  #mvolr::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px var(--storm, #4fc8ff); }
+  #mvolr::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 8px var(--storm, #4fc8ff); }
+  .mvolv { width: 26px; text-align: right; font-size: .72rem; color: #c7d0d9; font-variant-numeric: tabular-nums; }
+  @media (hover: none) { #mvolr { width: 150px; height: 6px; } #mvolr::-webkit-slider-thumb { width: 20px; height: 20px; } }
   @media (hover: none) { .mp-b { width: 38px; height: 38px; } .mp-row { padding-top: 9px; padding-bottom: 9px; } .mp-grip { width: 30px; height: 34px; } }
 
   /* Hàng trên (máy tính): avatar nhỏ lại, [tên + huy hiệu] cùng một dòng, chữ chạy ngay dưới — cả cụm căn giữa theo avatar */
@@ -888,6 +904,7 @@ const AVATAR_EMBED = "avatar.jpg";     // ảnh dự phòng khi ảnh đại di�
         <div class="msub" id="msub"><i class="fa-brands fa-soundcloud"></i> SoundCloud</div>
       </div>
       <span class="mtime" id="mtime">0:00</span>
+      <button class="mico" id="mvol" aria-label="Âm lượng" aria-expanded="false" title="Âm lượng (lăn chuột để chỉnh)"><i class="fa-solid fa-volume-high"></i></button>
       <button class="mico" id="mlist" aria-label="Danh sách nhạc" aria-expanded="false"><i class="fa-solid fa-list-ul"></i></button>
       <button class="mbtn" id="mbtn" aria-label="Phát / dừng nhạc"><i class="fa-solid fa-play"></i></button>
       <div class="mbar" id="mbar"><div id="mfill"></div></div>
@@ -897,6 +914,11 @@ const AVATAR_EMBED = "avatar.jpg";     // ảnh dự phòng khi ảnh đại di�
 </main>
 
 <audio id="audio" preload="none"></audio>
+<div class="mvolpop" id="mvolpop" hidden role="dialog" aria-label="Âm lượng">
+  <button class="mp-b" id="mmute" aria-label="Tắt / bật tiếng" title="Tắt / bật tiếng"><i class="fa-solid fa-volume-high"></i></button>
+  <input type="range" id="mvolr" min="0" max="100" step="1" aria-label="Âm lượng">
+  <span class="mvolv" id="mvolv">55</span>
+</div>
 <div class="mpanel" id="mpanel" hidden role="dialog" aria-label="Danh sách nhạc">
   <div class="mp-head">
     <span class="mp-title"><i class="fa-solid fa-list-ul"></i> Danh sách nhạc</span>
@@ -1567,7 +1589,25 @@ const M = {
   cur: 0, kind: null, want: false, playing: false, pos: 0, dur: 0, errors: 0,
   repeat: mstore.get("repeat", P.musicRepeat === "one" ? "one" : "all"),
   shuffle: !!mstore.get("shuffle", !!P.musicShuffle),
+  vol: Math.max(0, Math.min(100, +mstore.get("vol", 55) || 0)),   // âm lượng 0–100, nhớ cho lần sau
+  muted: !!mstore.get("muted", false),
 };
+// Áp âm lượng cho cả file mp3 lẫn SoundCloud, cập nhật icon loa + thanh kéo
+function applyVol() {
+  const v = M.muted ? 0 : M.vol;
+  audio.volume = v / 100;
+  if (sc) sc.setVolume(v);
+  const ic = `<i class="fa-solid fa-volume-${v === 0 ? "xmark" : v < 50 ? "low" : "high"}"></i>`;
+  $("mvol").innerHTML = ic; $("mmute").innerHTML = ic;
+  $("mvolr").value = M.vol; $("mvolr").style.setProperty("--p", (M.muted ? 0 : M.vol) + "%");
+  $("mvolv").textContent = M.muted ? "0" : M.vol;
+}
+function setVol(v) {
+  M.vol = Math.max(0, Math.min(100, Math.round(v)));
+  M.muted = M.vol === 0;
+  mstore.set("vol", M.vol); mstore.set("muted", M.muted);
+  applyVol();
+}
 const trackName = t => t.title || t._title || (t.set ? `Bài ${t.si + 1}` :
   decodeURIComponent((t.src.split("?")[0].split("/").pop() || "").replace(/\.[a-z0-9]+$/i, "")).replace(/[-_]+/g, " "));
 const trackArtist = t => t.artist || t._artist || "";
@@ -1681,7 +1721,7 @@ function scInit(url) {
     s.onload = () => {
       sc = SC.Widget(f);
       const E = SC.Widget.Events;
-      sc.bind(E.READY, () => { sc.setVolume(55); res(sc); });
+      sc.bind(E.READY, () => { applyVol(); res(sc); });
       sc.bind(E.PLAY, () => {
         if (M.kind !== "sc") return;
         if (!M.want) { sc.pause(); return; }               // đã bấm dừng trong lúc SoundCloud đang khởi động
@@ -1740,7 +1780,7 @@ function load(i, autoplay) {
   M.dur = 0; progress(0);
   setPlaying(false); renderCard();
   if (M.kind === "file") {
-    audio.volume = .55;
+    applyVol();
     if (audio.getAttribute("src") !== t.src) audio.src = t.src; else audio.currentTime = 0;
     if (M.want) audio.play().catch(() => {});
   } else scStart(t);
@@ -1786,7 +1826,21 @@ function showPanel(on) {
   $("mpanel").hidden = !on;
   $("mlist").classList.toggle("on", on);
   $("mlist").setAttribute("aria-expanded", on);
-  if (on) { renderModes(); renderList(); placePanel(); }
+  if (on) { showVol(false); renderModes(); renderList(); placePanel(); }
+}
+// --- Ô chỉnh âm lượng: hiện ngay trên nút loa (không đủ chỗ thì hiện bên dưới) ---
+function placeVol() {
+  const p = $("mvolpop"), r = $("mvol").getBoundingClientRect();
+  const w = p.offsetWidth, h = p.offsetHeight;
+  const left = Math.min(Math.max(12, r.left + r.width / 2 - w / 2), innerWidth - w - 12);
+  const top = r.top - h - 10 >= 8 ? r.top - h - 10 : r.bottom + 10;
+  p.style.left = left + "px"; p.style.top = top + "px";
+}
+function showVol(on) {
+  $("mvolpop").hidden = !on;
+  $("mvol").classList.toggle("on", on);
+  $("mvol").setAttribute("aria-expanded", on);
+  if (on) { applyVol(); placeVol(); }
 }
 
 if (tracks.length) {
@@ -1798,11 +1852,25 @@ if (tracks.length) {
   $("mprev").onclick = () => M.pos > 3 && !M.shuffle ? load(M.cur, true) : step(-1);
   $("mshuf").onclick = () => { M.shuffle = !M.shuffle; mstore.set("shuffle", M.shuffle); renderModes(); };
   $("mrep").onclick = () => { M.repeat = M.repeat === "one" ? "all" : "one"; mstore.set("repeat", M.repeat); renderModes(); };
+  // Âm lượng: bấm loa = mở / đóng ô chỉnh; lăn chuột trên loa = tăng / giảm 5; nút trong ô = tắt / bật tiếng
+  applyVol();
+  $("mvol").onclick = e => { e.stopPropagation(); showVol($("mvolpop").hidden); };
+  $("mvol").addEventListener("wheel", e => { e.preventDefault(); setVol((M.muted ? 0 : M.vol) + (e.deltaY < 0 ? 5 : -5)); }, { passive: false });
+  $("mvolr").addEventListener("input", e => setVol(+e.target.value));
+  $("mmute").onclick = () => {
+    if (M.muted || M.vol === 0) { M.muted = false; if (M.vol === 0) M.vol = 55; } else M.muted = true;
+    mstore.set("vol", M.vol); mstore.set("muted", M.muted); applyVol();
+  };
   document.addEventListener("pointerdown", e => {
     if (!$("mpanel").hidden && !e.target.closest("#mpanel, #mlist")) showPanel(false);
+    if (!$("mvolpop").hidden && !e.target.closest("#mvolpop, #mvol")) showVol(false);
   });
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("mpanel").hidden) showPanel(false); });
-  addEventListener("resize", () => { if (!$("mpanel").hidden) placePanel(); });
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    if (!$("mpanel").hidden) showPanel(false);
+    if (!$("mvolpop").hidden) showVol(false);
+  });
+  addEventListener("resize", () => { if (!$("mpanel").hidden) placePanel(); if (!$("mvolpop").hidden) placeVol(); });
 
   const list = $("mplist");
   const pick = row => { const i = +row.dataset.i; i === M.cur ? (M.playing ? pause() : play()) : load(i, true); };
